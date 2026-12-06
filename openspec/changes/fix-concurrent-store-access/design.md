@@ -84,8 +84,8 @@ that and adds the failure path to the tests: a failed `build_storage()` leaves
 | Case | Behaviour |
 |---|---|
 | A statement raises inside `transaction()` | Roll back the outermost block, re-raise (unchanged) |
-| A tool handler raises | `_guarded` returns the error object and logs it; the server continues |
-| The store cannot be built on first use | Error object for that call; the next call retries construction |
+| A tool handler raises | `_guarded` logs it and raises `ToolError`; the server answers with an MCP error result and continues |
+| The store cannot be built on first use | `ToolError` for that call; the next call retries construction |
 | Nested `transaction()` exits by exception caught by the caller | Inner block neither commits nor rolls back; outer block commits what succeeded (unchanged) |
 | A cursor is iterated after its port method returns | Not possible: the lock is held until the method returns, and no cursor escapes a port method |
 

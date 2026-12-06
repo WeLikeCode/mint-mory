@@ -66,7 +66,7 @@ by definition.
 processing, then the final state:
 
 ```json
-{"schema": 1, "running": false, "last_run_finished_at": "2026-12-06T12:00:00+00:00", "budget_exhausted": false, "error_count": 0}
+{"schema": 1, "running": false, "last_run_finished_at": "2026-12-06T12:00:00+00:00", "budget_exhausted": false, "error_count": 0, "sources": null}
 ```
 
 `read_sync_state(db_path) -> SyncState | None` reads it (absent, malformed or

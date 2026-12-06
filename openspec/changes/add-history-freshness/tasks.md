@@ -23,12 +23,14 @@
 - [ ] 3. Sync state and lock (`history/ingest.py`)
   - [ ] 3.1 Write the failing tests with tmp DBs and events: the state is
     `running: true` before a run and final afterwards; a budgeted run records
-    `budget_exhausted: true`; a raising adapter records an incomplete state;
-    two distill errors record `error_count` 2; a clean run records false with
-    0; a filtered run records `sources: ["codex"]` and `--if-stale` then syncs;
-    a held lock makes a non-blocking sync return `lock_skipped` without writes
-    while a blocking one completes afterwards; with `max_concurrency=3` exactly
-    three sessions commit at the budget stop.
+    `budget_exhausted: true`; a budget reached at the last session records
+    false; a raising adapter records an incomplete state; two distill errors
+    record `error_count` 2; a clean run records false with 0; a filtered run
+    records `sources: ["codex"]`; a held lock makes a non-blocking sync return
+    `lock_skipped` without writes while a blocking one completes afterwards;
+    an unwritable lock warns and proceeds; an unwritable initial state raises
+    before any session; with `max_concurrency=3` exactly three sessions commit
+    at the budget stop.
   - [ ] 3.2 Add `SyncState`, `read_sync_state`, the two state writes and the
     `flock` around a run; make 3.1 pass.
   - [ ] 3.3 Write the test for the distiller re-visit: a session indexed without
@@ -40,9 +42,10 @@
   - [ ] 4.1 Write the failing CLI tests with a monkeypatched sync and a fixed
     `_now()`: fresh and clean skips (sync never called, exact stdout text),
     exactly-at-threshold syncs, stale syncs, incomplete/missing/erroring/killed
-    state syncs, `--source` always syncs, `0h` never skips a future-dated index,
-    empty index syncs, `nope` exits 2 with the exact message on stderr,
-    `' 7D '` is accepted.
+    state syncs, a state with `sources` set syncs, `--source` always syncs,
+    zero durations never skip a future-dated index, empty index syncs (exact
+    line), `nope` exits 2 with the exact message on stderr, `' 7D '` is
+    accepted.
   - [ ] 4.2 Parse the duration and gate the sync as in D3; make 4.1 pass.
 
 - [ ] 5. Startup auto-sync (`history_server.py`)
@@ -55,6 +58,6 @@
 - [ ] 6. Documentation
   - [ ] 6.1 Extend `packages/mcp/tests/test_agent_history_mcp_docs.py` to assert
     `docs/agent-history-mcp.md` names `latest_indexed`, `staleness_days`,
-    `MINTMORY_HISTORY_AUTO_SYNC` and `MINTMORY_HISTORY_SYNC_BUDGET_S`, and says
-    that the budget bounds session processing (not scanning or hashing), then
-    update the doc until it passes.
+    `MINTMORY_HISTORY_AUTO_SYNC` and `MINTMORY_HISTORY_SYNC_BUDGET_S` and
+    contains `the budget bounds session processing, not scanning or hashing`,
+    then update the doc until it passes.

@@ -60,7 +60,8 @@ The core helper is
 
 - **WHEN** `docs/agent-history-mcp.md` is read
 - **THEN** it names `latest_indexed`, `staleness_days`,
-  `MINTMORY_HISTORY_AUTO_SYNC` and `MINTMORY_HISTORY_SYNC_BUDGET_S`
+  `MINTMORY_HISTORY_AUTO_SYNC` and `MINTMORY_HISTORY_SYNC_BUDGET_S`, and
+  contains the sentence `the budget bounds session processing, not scanning or hashing`
 
 ### Requirement: Sync can be skipped when the index is fresh
 
@@ -70,7 +71,8 @@ skip the scan only when all of these hold: the index has a `latest_indexed`,
 its age is strictly less than the duration, no `--source` filter was given,
 and the sync state exists, is not `running`, has `budget_exhausted` false,
 `error_count` 0 and `sources` null (its last run covered every source). A
-duration of `0h` SHALL never skip, even when the age is negative. Otherwise it
+duration of zero (`0h` or `0d`) SHALL never skip, even when the age is
+negative. Otherwise it
 SHALL run the same sync as `history sync`.
 
 On a skip it SHALL print to stdout
@@ -153,13 +155,16 @@ time.monotonic, lock_nonblocking: bool = False) -> IngestReport`.
   the lock is taken or any state is written.
 - Sessions SHALL be dispatched in batches of at most `max_concurrency` (one at
   a time when it is 1). After each batch completes, the durations measured with
-  `clock` around each prepared session are added to `work_elapsed`, and the
-  next batch starts only if `work_elapsed < time_budget_s`; otherwise it SHALL
-  start no new file, set `IngestReport.budget_exhausted = True` (new field,
-  default `False`) and keep what was committed. Walking and manifest-skipping
-  files do not count towards `work_elapsed`, so a large unchanged corpus cannot
-  starve new sessions. A file already started SHALL finish. Source discovery
-  and hashing of a started file are not bounded.
+  `clock` around each prepared session are added to `work_elapsed`. The next
+  batch is collected from the sessions that still need work; when it is
+  non-empty and `work_elapsed >= time_budget_s` the run SHALL stop before
+  preparing it, set `IngestReport.budget_exhausted = True` (new field, default
+  `False`) and stop walking the sources. A run whose last session ends exactly
+  at the budget, with nothing left to prepare, SHALL report
+  `budget_exhausted: false`. Walking and manifest-skipping files do not count
+  towards `work_elapsed`, so a large unchanged corpus cannot starve new
+  sessions. A file already started SHALL finish. Source discovery and hashing
+  of a started file are not bounded.
 - The run SHALL hold an exclusive `fcntl.flock` on `<db>.sync.lock` for its
   duration. By default it waits for the lock (two syncs serialise, no duplicate
   sessions). With `lock_nonblocking=True` it SHALL return at once with
@@ -179,9 +184,12 @@ time.monotonic, lock_nonblocking: bool = False) -> IngestReport`.
   also for a run with a `sources` filter, whose `sources` is that list.
   `error_count` is `IngestReport.errors` at the end of the run (the
   distill-phase exception count), or `max(1, errors)` when the run raises. A
-  process killed mid-run therefore leaves `running: true`. A state or lock file
-  that cannot be written SHALL be logged and SHALL never mask the run's own
-  exception or outcome.
+  process killed mid-run therefore leaves `running: true`. If the lock file
+  cannot be opened or locked, the run SHALL log a warning and proceed
+  unlocked. If the initial state write fails, the run SHALL raise that
+  `OSError` before processing any session. If only the final state write
+  fails, it SHALL be logged and SHALL not mask the run's own exception or
+  outcome.
 - A sync without a distiller stores `distiller_version` 1; a later sync with a
   distiller targets 2, so the existing `_should_redistill` re-visits those
   sessions instead of skipping them forever.
@@ -193,8 +201,23 @@ time.monotonic, lock_nonblocking: bool = False) -> IngestReport`.
 
 #### Scenario: Concurrency stays within its cap at the budget stop
 
-- **WHEN** `max_concurrency=3`, 9 changed sessions prepare, the fake clock adds one second per completed prepare and `time_budget_s=2`
-- **THEN** the first batch of three is committed, `work_elapsed` is 3, no second batch starts, and `budget_exhausted` is true
+- **WHEN** `max_concurrency=3`, 9 changed sessions prepare, the fake clock reports exactly one second per prepared session and `time_budget_s=2`
+- **THEN** the first batch of three is committed, no second batch starts, and `budget_exhausted` is true
+
+#### Scenario: A budget reached at the last session is not exhaustion
+
+- **WHEN** 5 changed sessions prepare with one second each and `time_budget_s=5`
+- **THEN** all 5 are committed and `budget_exhausted` is false
+
+#### Scenario: An unwritable lock proceeds unlocked
+
+- **WHEN** the lock path is a directory, so `flock` raises `OSError`
+- **THEN** the run logs a warning, processes the sessions and does not raise
+
+#### Scenario: An unwritable initial state stops the run
+
+- **WHEN** the state path is a directory, so the initial write fails
+- **THEN** the run raises `OSError` and no session is written
 
 #### Scenario: The stale line is exact
 

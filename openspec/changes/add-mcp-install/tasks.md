@@ -9,18 +9,22 @@
 - [ ] 1. Registry, path resolution and the Claude Code JSON writer
   - [ ] 1.1 Write the failing tests: the 5 config states for `claude-code`;
     `--no-history`; unmanaged entry keys and env preserved; `--checkout`
-    discovery and exit 2 when absent; `--project` default and missing path
-    exit 2; `--dry-run`; non-object document exit 1; zero-byte file created;
-    backup naming and collision; mode and symlink kept; missing parent
+    discovery and exit 2 when absent or invalid (missing path, a file, a
+    directory without `[tool.uv.workspace]`); `--project` default and missing
+    path exit 2; `--dry-run`; non-object document exit 1; zero-byte file
+    created; backup naming and collision; mode and symlink kept; missing parent
     directories created; a file changed between read and write exits 1; a
-    partial install names both files.
+    partial install names both files; a settings read error aborts before the
+    config write.
   - [ ] 1.2 Add `ClientSpec`, `InstallReport`, the exceptions and
     `install_client` with the Claude Code spec (`json`, `mcpServers`), atomic
     writes, race detection and backups; make 1.1 pass.
 
 - [ ] 2. OpenCode JSONC writer
-  - [ ] 2.1 Write the failing tests: the 5 states; comments survive; the local
-    entry shape; invalid JSONC exits 1; a trailing comma exits 1.
+  - [ ] 2.1 Write the failing tests: the 5 states; comments survive with a
+    stale entry; comments survive when the section is absent, empty and beside
+    another server (comma placement); the local entry shape; invalid JSONC
+    exits 1; a trailing comma exits 1.
   - [ ] 2.2 Implement the tolerant validation and the span locator; make 2.1
     pass.
 

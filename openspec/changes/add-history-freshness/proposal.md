@@ -1,4 +1,4 @@
-# Change: The history index reports its freshness, and keeps itself current within a bounded startup sync
+# Change: The history index reports its freshness, and can sync at startup within a bounded processing budget
 
 **ID:** `add-history-freshness`
 **Status:** proposed
@@ -19,7 +19,8 @@ Local evidence:
   `history_search` from it silently, as if it were current.
 - The source corpus is large: ~5.5 GB of Claude sessions, ~0.6 GB Codex, ~0.5
   GB Hermes and ~97 MB Kiro. An unbounded sync on MCP startup is therefore not
-  acceptable; it must be bounded, locked and resumable.
+  acceptable: session processing at startup must be bounded (scanning and
+  hashing are not), and a resumed run must not re-index.
 
 ## What Changes
 

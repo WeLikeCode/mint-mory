@@ -37,7 +37,9 @@ registry entry plus fixtures.
 `--home` defaults to `Path.home()` evaluated at call time. All four are
 resolved to absolute paths; DB paths are expanded against the **process**
 home (never `--home`) and written absolute in the entries (a harness does not
-expand `~` in `env`).
+expand `~` in `env`). `--checkout` is validated - existing, a directory, with a
+`pyproject.toml` containing `[tool.uv.workspace]` - and an invalid one is a
+`UsageError` naming the path.
 
 ### D3: JSON files are edited as documents
 
@@ -57,7 +59,10 @@ OpenCode's file has comments a JSON round-trip would destroy:
 3. replace that span, or insert a formatted entry after the section's opening
    brace when absent.
 
-Comments outside the replaced spans stay byte-identical.
+Insertion never rewrites existing text: an absent `mcp` section is added after
+the last top-level entry (or as the only key), an empty section gets the
+entries with no trailing comma, and a section holding other servers gets the
+two entries first, each followed by a comma. Comments stay byte-identical.
 
 ### D5: YAML is rewritten with a backup
 
@@ -73,9 +78,10 @@ The mode of a replaced file is kept (a new file is `0600`, a backup copies the
 original's mode) and a symlink is resolved so the target is written, not
 replaced. The file's size and mtime are re-checked before the rename; a change
 since the read is a `ConfigError` rather than a lost update (Claude Code
-rewrites `~/.claude.json` while it runs). The config is written first, then the
-settings file; a failure of the second is a `ConfigError` naming both. A
-missing file gets no backup. `--dry-run` opens nothing for writing.
+rewrites `~/.claude.json` while it runs). Both files are read and validated
+before either is written; the config is written first, then the settings file,
+and a failure of the second is a `ConfigError` naming both. A missing file gets
+no backup. `--dry-run` opens nothing for writing.
 
 ### D7: Managed vs unmanaged entry keys
 

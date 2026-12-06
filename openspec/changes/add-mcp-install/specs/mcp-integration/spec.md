@@ -20,9 +20,11 @@ write a server entry named `mintmory` and, unless `--no-history`, one named
 | `opencode` | `<home>/.config/opencode/opencode.jsonc` / `<project>/opencode.jsonc` | `mcp` | `{"type": "local", "command": ["uv","run","--project",P,"mintmory-mcp"], "environment": {"MINTMORY_DB": D}, "enabled": true}` |
 | `hermes` | `<home>/.hermes/config.yaml` (no project scope) | `mcp_servers` | `{"command": "uv", "args": ["run","--project",P,"mintmory-mcp"], "env": {"MINTMORY_DB": D}, "enabled": true}` |
 
-`P` is the absolute resolved `--checkout`; `D` and `H` are the absolute
-expanded `--db` (default `~/.mintmory/memories.db`) and `--history-db`
-(default `~/.mintmory/agent-history.db`); a literal `~` is never written.
+`P` is the absolute resolved `--checkout`, which must exist, be a directory
+and contain a `pyproject.toml` with `[tool.uv.workspace]` (otherwise exit 2
+naming the path); `D` and `H` are the absolute expanded `--db` (default
+`~/.mintmory/memories.db`) and `--history-db` (default
+`~/.mintmory/agent-history.db`); a literal `~` is never written.
 `~` expands against the process home, never against `--home` - `--home` only
 locates client config files - and a relative option value is resolved against
 the current directory. `agent-history` uses `mintmory-history-mcp` and
@@ -58,7 +60,9 @@ write through to its target, and refuse with exit 1 when the file changed
 between reading and writing. Writes SHALL be atomic per file (temporary file in
 the same directory, then rename), the config SHALL be written before the
 settings file, and if the second write fails the command SHALL exit 1 with a
-`ConfigError` naming the file that succeeded and the one that failed.
+`ConfigError` naming the file that succeeded and the one that failed. Both
+files SHALL be read and validated before either is written: a read, parse or
+shape error of either file aborts with nothing written.
 
 #### Scenario: A missing config is created with both servers
 
@@ -94,6 +98,21 @@ settings file, and if the second write fails the command SHALL exit 1 with a
 
 - **WHEN** the OpenCode fixture contains `//` and `/* */` comments around existing settings and a stale `mintmory` entry
 - **THEN** every comment outside the two MintMory entries is still present after install, and the file parses to the expected config (a comment inside a replaced entry may be lost)
+
+#### Scenario: OpenCode comments survive when the section is created
+
+- **WHEN** the OpenCode file has comments but no `mcp` key
+- **THEN** the section is created with both entries, every comment is still present, and the file parses
+
+#### Scenario: OpenCode comments survive in an empty section
+
+- **WHEN** the file has `"mcp": {}` surrounded by comments
+- **THEN** both entries are inserted with no trailing comma, the comments are still present, and the file parses
+
+#### Scenario: OpenCode comments survive beside other servers
+
+- **WHEN** the `mcp` section already holds another server and the file has comments
+- **THEN** the two entries are inserted before it with correct comma placement (no trailing comma), the other server is unchanged, the comments are still present, and the file parses
 
 #### Scenario: The OpenCode entry has its local shape
 
@@ -152,8 +171,13 @@ settings file, and if the second write fails the command SHALL exit 1 with a
 
 #### Scenario: A partial install is reported
 
-- **WHEN** the settings path is a directory, so the settings write fails after the config was written
+- **WHEN** the settings file's directory is read-only (`0500`), so the settings write fails after the config was written
 - **THEN** it exits 1 with a `ConfigError` naming both files, and the config contains the installed entries
+
+#### Scenario: A settings read error aborts before the config write
+
+- **WHEN** the settings path is a directory or its JSON is invalid
+- **THEN** it exits 1 and the config file is unchanged
 
 #### Scenario: Dry run writes nothing
 
