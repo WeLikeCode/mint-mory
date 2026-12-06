@@ -1,0 +1,21 @@
+{
+  "schema": "l4/delivery-plan@1",
+  "plan_id": "agent-harness-integration",
+  "target": "staging",
+  "merge": "human",
+  "limits": {"max_unit_attempts": 2, "max_runs": 20, "max_cost_usd": 20},
+  "external_dependencies": [],
+  "batches": [
+    {
+      "id": "agent-integration",
+      "depends_on": [],
+      "units": [
+        {"id": "openspec:fix-concurrent-store-access", "depends_on": []},
+        {"id": "openspec:add-mcp-tool-profiles", "depends_on": ["openspec:fix-concurrent-store-access"]},
+        {"id": "openspec:add-history-freshness", "depends_on": []},
+        {"id": "openspec:add-mcp-install", "depends_on": ["openspec:add-history-freshness"]}
+      ]
+    }
+  ],
+  "exclude": []
+}
