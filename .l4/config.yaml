@@ -75,6 +75,12 @@ profiles:
     vendor: nvidia
     options:
       cli_major: 2          # OpenCode 2 (@opencode/cli 2.2.6, binary opencode2)
+  subq-judge:               # OpenCode Zen's free SubQ Savant 1.4, no key: available for a few days (owner asked 2026-12-07)
+    adapter: opencode
+    model: opencode/subq-savant-1.4-free
+    vendor: subq
+    options:
+      cli_major: 2          # OpenCode 2 (@opencode/cli 2.2.6, binary opencode2)
 roles:
   implementer:              # cheap first: deepseek, then glm when deepseek is unavailable or limited; then the free models
   - deepseek                # (no key) when the OpenCode Go key is rejected or out of credit
