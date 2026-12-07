@@ -20,11 +20,11 @@
     the outermost block; make 1.1 pass.
   - [x] 1.3 Confirm no regression: `uv run pytest packages/core/tests/`.
 
-- [ ] 2. Tool failure isolation (`server.py`)
+- [x] 2. Tool failure isolation (`server.py`)
   - [x] 2.1 Write `packages/mcp/tests/test_tool_failure_isolation.py` with the
     eight scenarios of the `mcp` delta (in-process FastMCP client, fake store
     via `_get_store`, `caplog`, and the structural marker check over the
     registered tool entries); confirm the failing-call scenario fails today.
   - [x] 2.2 Add `_guarded(fn)` in `server.py`, apply it to every registered
     tool, and keep the double-checked `_get_store()`; make 2.1 pass.
-  - [ ] 2.3 Confirm no regression: `uv run pytest packages/mcp/tests/`.
+  - [x] 2.3 Confirm no regression: `uv run pytest packages/mcp/tests/`.
