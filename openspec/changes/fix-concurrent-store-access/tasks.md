@@ -4,7 +4,7 @@
 > pass, then run the package gate (`uv run pytest packages/<pkg>/tests/`,
 > `uv run mypy packages/<pkg>/`, `uv run ruff check packages/<pkg>/`).
 
-- [ ] 1. Serialise whole operations on the shared connection (`storage.py`)
+- [x] 1. Serialise whole operations on the shared connection (`storage.py`)
   - [x] 1.1 Write `packages/core/tests/test_storage_concurrency.py` with the
     eight scenarios of the `storage` delta: the marker check over the port,
     the three stress mixes, the per-method forced interleaving, the read/wait
@@ -18,7 +18,7 @@
   - [x] 1.2 Hold the transaction lock for whole port-method calls in
     `storage.py`; keep `transaction()` re-entrant with one commit or rollback at
     the outermost block; make 1.1 pass.
-  - [ ] 1.3 Confirm no regression: `uv run pytest packages/core/tests/`.
+  - [x] 1.3 Confirm no regression: `uv run pytest packages/core/tests/`.
 
 - [ ] 2. Tool failure isolation (`server.py`)
   - [ ] 2.1 Write `packages/mcp/tests/test_tool_failure_isolation.py` with the
