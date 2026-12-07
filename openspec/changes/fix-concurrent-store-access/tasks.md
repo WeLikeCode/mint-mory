@@ -25,6 +25,6 @@
     eight scenarios of the `mcp` delta (in-process FastMCP client, fake store
     via `_get_store`, `caplog`, and the structural marker check over the
     registered tool entries); confirm the failing-call scenario fails today.
-  - [ ] 2.2 Add `_guarded(fn)` in `server.py`, apply it to every registered
+  - [x] 2.2 Add `_guarded(fn)` in `server.py`, apply it to every registered
     tool, and keep the double-checked `_get_store()`; make 2.1 pass.
   - [ ] 2.3 Confirm no regression: `uv run pytest packages/mcp/tests/`.
