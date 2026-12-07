@@ -75,6 +75,13 @@ profiles:
     vendor: nvidia
     options:
       cli_major: 2          # OpenCode 2 (@opencode/cli 2.2.6, binary opencode2)
+  subq-judge:               # SubQ Savant 1.4 free via OpenCode Go (the key in OPENCODE_API_KEY): available for a few days (owner asked 2026-12-07)
+    adapter: opencode
+    model: opencode-go/subq-savant-1.4-free
+    vendor: subq
+    auth: api_key
+    options:
+      cli_major: 2          # OpenCode 2 (@opencode/cli 2.2.6, binary opencode2)
 roles:
   implementer:              # cheap first: deepseek, then glm when deepseek is unavailable or limited; then the free models
   - deepseek                # (no key) when the OpenCode Go key is rejected or out of credit
@@ -83,7 +90,8 @@ roles:
   - glm-free
   judges:
   - claude-judge
-  - nemotron-judge          # the free fallback judge (NVIDIA: independent of the DeepSeek and GLM implementers)
+  - subq-judge            # free while it lasts (2026-12); skipped when the key or the model is unavailable
+  - nemotron-judge        # the free fallback judge (NVIDIA: independent of the DeepSeek and GLM implementers)
   s1_judge:                 # System One for the clarifier router and the verifier's citation/criterion checks; Jev first, Laya when Jev does not open (owner decision 2026-10-25)
   - jev
   - laya
