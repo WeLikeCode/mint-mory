@@ -15,7 +15,7 @@
     False` assertion fails. The stress mixes are supplementary - they may pass
     before the fix - and every wait has a timeout so a failure cannot hang the
     run.
-  - [ ] 1.2 Hold the transaction lock for whole port-method calls in
+  - [x] 1.2 Hold the transaction lock for whole port-method calls in
     `storage.py`; keep `transaction()` re-entrant with one commit or rollback at
     the outermost block; make 1.1 pass.
   - [ ] 1.3 Confirm no regression: `uv run pytest packages/core/tests/`.
