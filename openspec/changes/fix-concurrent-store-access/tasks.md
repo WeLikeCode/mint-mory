@@ -5,7 +5,7 @@
 > `uv run mypy packages/<pkg>/`, `uv run ruff check packages/<pkg>/`).
 
 - [ ] 1. Serialise whole operations on the shared connection (`storage.py`)
-  - [ ] 1.1 Write `packages/core/tests/test_storage_concurrency.py` with the
+  - [x] 1.1 Write `packages/core/tests/test_storage_concurrency.py` with the
     eight scenarios of the `storage` delta: the marker check over the port,
     the three stress mixes, the per-method forced interleaving, the read/wait
     and rollback interleavings, the failed statement, nested transactions and
