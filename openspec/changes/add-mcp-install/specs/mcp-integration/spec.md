@@ -171,7 +171,7 @@ shape error of either file aborts with nothing written.
 
 #### Scenario: A partial install is reported
 
-- **WHEN** the settings file's directory is read-only (`0500`), so the settings write fails after the config was written
+- **WHEN** the settings write raises `OSError` (injected in the test) after the config was written
 - **THEN** it exits 1 with a `ConfigError` naming both files, and the config contains the installed entries
 
 #### Scenario: A settings read error aborts before the config write

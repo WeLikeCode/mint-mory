@@ -94,5 +94,9 @@ the server: `main()` validates it before any store access and exits 1 with
 
 #### Scenario: An unknown profile stops startup
 
-- **WHEN** `MINTMORY_MCP_TOOL_PROFILE=minimal` and `mintmory mcp-serve` runs
-- **THEN** it exits 1, stderr names `core` and `full`, and no database file is created
+- **WHEN** `MINTMORY_MCP_TOOL_PROFILE=minimal` and the reloaded module's
+  `main()` runs with `mcp.run` patched to a no-op
+- **THEN** it raises `SystemExit(1)`, stderr names `core` and `full`,
+  `_get_store` was never called, and no database file is created - the test
+  calls the reloaded module's `main()` directly (not through the CLI), so no
+  CLI change is needed

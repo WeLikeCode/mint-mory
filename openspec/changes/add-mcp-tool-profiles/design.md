@@ -71,6 +71,7 @@ def _register(fn: Callable[..., Any]) -> Callable[..., Any]: ...
 `packages/mcp/tests/test_tool_profiles.py` defines a `reloaded_server` fixture:
 it sets the env with `monkeypatch.setenv`, reloads `mintmory.mcp.server` with
 `importlib.reload`, yields the module, then reloads it again with the env
-restored in `finally`, so no later test inherits `core`. The exit-1 scenario
-runs `mintmory mcp-serve` through `CliRunner` with the invalid value and a tmp
-`MINTMORY_DB`, and asserts exit 1 plus that the file was not created.
+restored in `finally`, so no later test inherits `core`. The exit-1 scenario calls the reloaded module's `main()` directly with
+`mcp.run` patched to a no-op - never through the CLI, which may hold a stale
+module reference after a reload - and asserts `SystemExit(1)`, the message and
+that `_get_store` was not called.
