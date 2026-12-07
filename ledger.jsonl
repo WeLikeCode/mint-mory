@@ -9,3 +9,4 @@
 {"at":"2026-12-07T09:03:31Z","attempt":1,"cost_usd":0.0,"runs":1,"type":"plan.charged","unit":"openspec:fix-concurrent-store-access"}
 {"at":"2026-12-07T09:03:31Z","run":"r-20261207T0903Z-669a","type":"unit.dispatched","unit":"openspec:fix-concurrent-store-access"}
 {"at":"2026-12-07T10:06:57Z","detail":"task 1.1: max_task_attempts (3) reached in red on deepseek (3), deepseek-free (1); no later profile can take it (role implementer is unavailable: profile glm failed the hello probe: opencode2 reported an error; profile deepseek-free is cooling until 2026-12-07T10:23Z; profile glm-free failed the hel","reason":"unit_halted","type":"plan.stopped","unit":"openspec:fix-concurrent-store-access"}
+{"actor":"agent","at":"2026-12-07T13:21:49Z","by":"the+github@ciprianiacobescu.com","extend":{},"harness_version":"0.4.62","marker":"AI_AGENT","reason":"unit retried with a red-test note","type":"plan.resumed"}
