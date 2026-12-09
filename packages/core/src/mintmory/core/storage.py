@@ -25,16 +25,17 @@ an embedder is configured AND the extension loaded successfully.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sqlite3
 import threading
 from collections import Counter
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 from mintmory.core import scoring, telemetry
@@ -321,6 +322,31 @@ def _trigram_match_expr(query: str) -> str:
     return " OR ".join(terms)
 
 
+def _serialized[F: Callable[..., Any]](method: F) -> F:
+    """Serialise a whole logical port operation on the shared connection.
+
+    A single ``sqlite3.Connection`` is shared by every MCP worker thread.  The
+    re-entrant ``_tx_lock`` already serialises ``transaction()`` blocks, but a
+    port method that runs statements outside a transaction (notably the row
+    loads in ``_load_memories``) could interleave with another thread's open
+    transaction.  Holding the same lock for the whole method — every statement,
+    every cursor it iterates and its commit/rollback — prevents that.
+
+    Nested calls in the same thread join the outermost acquisition because the
+    lock is re-entrant.  The wrapper carries ``__mintmory_serialized__`` so a
+    test can derive the port's method list and catch an unguarded implementation.
+    """
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        self = args[0]
+        with self._tx_lock:
+            return method(*args, **kwargs)
+
+    vars(wrapper)["__mintmory_serialized__"] = True
+    return cast(F, wrapper)
+
+
 class SqliteBackend:
     """
     SQLite backend wrapping all MintMory persistence operations.
@@ -406,6 +432,7 @@ class SqliteBackend:
         except Exception:
             self._vec_loaded = False
 
+    @_serialized
     def close(self) -> None:
         if self._conn:
             self._conn.close()
@@ -437,6 +464,7 @@ class SqliteBackend:
                 if self._tx_depth == 0:
                     conn.commit()
 
+    @_serialized
     def initialise(self) -> None:
         """
         Create all tables, indexes, and FTS5 triggers from schema.sql.
@@ -601,6 +629,7 @@ class SqliteBackend:
         vec = np.asarray(vectors[0], dtype=np.float32)
         return vec.tobytes()
 
+    @_serialized
     def vector_search_available(self) -> bool:
         """Return True iff an embedder is configured AND the sqlite-vec extension loaded."""
         return self.embedder is not None and self._vec_loaded
@@ -642,6 +671,7 @@ class SqliteBackend:
             record.tenant_id,
         )
 
+    @_serialized
     @telemetry.counts_added
     @telemetry.traced("mintmory.add_memory")
     def add_memory(
@@ -715,6 +745,7 @@ class SqliteBackend:
             tenant_id=row["tenant_id"],
         )
 
+    @_serialized
     def get_memory(self, memory_id: str, tenant_id: str | None = None) -> MemoryRecord | None:
         """Fetch a single memory by ID. Returns None if not found."""
         conn = self.connect()
@@ -728,6 +759,7 @@ class SqliteBackend:
             return None
         return self._row_to_memory(row)
 
+    @_serialized
     def update_memory(self, memory_id: str, **fields: object) -> MemoryRecord:
         """
         Partial update — only provided fields are changed. ``updated_at`` is
@@ -831,6 +863,7 @@ class SqliteBackend:
         assert result is not None  # just updated
         return result
 
+    @_serialized
     def archive_memory(self, memory_id: str, tenant_id: str | None = None) -> None:
         """Soft delete: set is_archived=1, is_active=0, refresh updated_at."""
         with self.transaction() as conn:
@@ -848,6 +881,7 @@ class SqliteBackend:
     # ------------------------------------------------------------------
     # Index manifest — per-path state for recurrent tree indexing
     # ------------------------------------------------------------------
+    @_serialized
     def manifest_get(self, path: str, *, tenant_id: str = "global") -> ManifestEntry | None:
         """Return the manifest row for ``(tenant_id, path)`` (absolute), or None."""
         row: sqlite3.Row | None = (
@@ -873,6 +907,7 @@ class SqliteBackend:
             tenant_id=row["tenant_id"],
         )
 
+    @_serialized
     def manifest_upsert(
         self,
         path: str,
@@ -913,6 +948,7 @@ class SqliteBackend:
                 ),
             )
 
+    @_serialized
     def manifest_paths(self, collection: str, *, tenant_id: str = "global") -> set[str]:
         """All paths currently tracked under ``collection`` for ``tenant_id``."""
         rows = (
@@ -925,6 +961,7 @@ class SqliteBackend:
         )
         return {row["path"] for row in rows}
 
+    @_serialized
     def manifest_delete(self, path: str, *, tenant_id: str = "global") -> None:
         """Drop the ``(tenant_id, path)`` manifest row (memories are archived separately)."""
         with self.transaction() as conn:
@@ -934,6 +971,7 @@ class SqliteBackend:
                 (tenant_id, path),
             )
 
+    @_serialized
     def apply_feedback(
         self, memory_id: str, useful: bool, stale: bool, tenant_id: str | None = None
     ) -> None:
@@ -1108,6 +1146,7 @@ class SqliteBackend:
         except sqlite3.OperationalError:
             return {}
 
+    @_serialized
     @telemetry.traced("mintmory.search")
     @telemetry.timed_phase("total")
     def search(
@@ -1210,6 +1249,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [self._row_to_memory(row) for row in rows]
 
+    @_serialized
     def get_annotating_notes(
         self, memory_id: str, cap: int, tenant_id: str | None = None
     ) -> list[MemoryRecord]:
@@ -1238,6 +1278,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [self._row_to_memory(row) for row in rows]
 
+    @_serialized
     def get_annotating_descriptions(
         self, memory_id: str, cap: int, tenant_id: str | None = None
     ) -> list[MemoryRecord]:
@@ -1272,6 +1313,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [self._row_to_memory(row) for row in rows]
 
+    @_serialized
     def find_image_file_record(
         self, path_or_rel: str, tenant_id: str | None = None
     ) -> MemoryRecord | None:
@@ -1306,6 +1348,7 @@ class SqliteBackend:
             return None
         return self._row_to_memory(row)
 
+    @_serialized
     def anchor_candidates(
         self, about: str, limit: int = 5, tenant_id: str | None = None
     ) -> list[tuple[float, MemoryRecord]]:
@@ -1332,6 +1375,7 @@ class SqliteBackend:
             limit=limit,
         )
 
+    @_serialized
     def list_notes(
         self,
         *,
@@ -1399,6 +1443,7 @@ class SqliteBackend:
 
         return records
 
+    @_serialized
     def supersede_memory(self, memory_id: str, by_id: str, tenant_id: str | None = None) -> None:
         """Mark ``memory_id`` superseded by ``by_id``.
 
@@ -1449,6 +1494,7 @@ class SqliteBackend:
                 [_iso(now), *ids],
             )
 
+    @_serialized
     @telemetry.traced("mintmory.search_around")
     @telemetry.timed_phase("graph")
     def search_around(
@@ -1523,6 +1569,7 @@ class SqliteBackend:
     # ConceptLink
     # ------------------------------------------------------------------
 
+    @_serialized
     def add_link(self, link: ConceptLink) -> ConceptLink:
         """INSERT OR IGNORE on UNIQUE (source, target, link_type). Returns the link."""
         with self.transaction() as conn:
@@ -1582,6 +1629,7 @@ class SqliteBackend:
             tenant_id=row["tenant_id"],
         )
 
+    @_serialized
     def get_links(
         self,
         memory_id: str,
@@ -1605,6 +1653,7 @@ class SqliteBackend:
     # QuerySession
     # ------------------------------------------------------------------
 
+    @_serialized
     def create_session(self, session: QuerySession) -> QuerySession:
         with self.transaction() as conn:
             self._assert_tenant_writable(conn, session.tenant_id)
@@ -1626,6 +1675,7 @@ class SqliteBackend:
             )
         return session
 
+    @_serialized
     def get_session(self, session_id: str, tenant_id: str | None = None) -> QuerySession | None:
         conn = self.connect()
         sql = "SELECT * FROM query_sessions WHERE id = ?"
@@ -1648,6 +1698,7 @@ class SqliteBackend:
             tenant_id=row["tenant_id"],
         )
 
+    @_serialized
     def record_query_results(self, results: list[QueryResult]) -> None:
         if not results:
             return
@@ -1695,6 +1746,7 @@ class SqliteBackend:
     # MemorySummary
     # ------------------------------------------------------------------
 
+    @_serialized
     def upsert_summary(self, summary: MemorySummary) -> MemorySummary:
         """Upsert keyed on the ``(tenant_id, concept)`` unique constraint.
 
@@ -1739,6 +1791,7 @@ class SqliteBackend:
             tenant_id=row["tenant_id"],
         )
 
+    @_serialized
     def get_summary(self, concept: str, tenant_id: str = "global") -> MemorySummary | None:
         """Fetch the summary for ``(tenant_id, concept)``. Returns None if not found."""
         conn = self.connect()
@@ -1750,6 +1803,7 @@ class SqliteBackend:
             return None
         return self._row_to_summary(row)
 
+    @_serialized
     def list_summaries(self, tenant_id: str | None = None) -> list[MemorySummary]:
         conn = self.connect()
         if tenant_id is None:
@@ -1765,6 +1819,7 @@ class SqliteBackend:
     # Stats
     # ------------------------------------------------------------------
 
+    @_serialized
     def get_stats(self, tenant_id: str | None = None) -> MemoryStats:
         conn = self.connect()
         tenant_filter = ""
@@ -1837,6 +1892,7 @@ class SqliteBackend:
     # Dreaming helpers
     # ------------------------------------------------------------------
 
+    @_serialized
     def get_flagged_memories(self, tenant_id: str | None = None) -> list[MemoryRecord]:
         """Return all memories where flagged_for_review = 1."""
         conn = self.connect()
@@ -1848,6 +1904,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [self._row_to_memory(row) for row in rows]
 
+    @_serialized
     def get_never_accessed_stale(
         self, days_old: int = 7, min_staleness: float = 3.0, tenant_id: str | None = None
     ) -> list[MemoryRecord]:
@@ -1871,6 +1928,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [self._row_to_memory(row) for row in rows]
 
+    @_serialized
     def get_high_staleness_useful(
         self,
         min_staleness: float = 5.0,
@@ -1902,6 +1960,7 @@ class SqliteBackend:
     # Port — absorbed dreaming.py raw-SQL sites (verbatim SQL relocation)
     # ------------------------------------------------------------------
 
+    @_serialized
     def ping(self) -> bool:
         """Cheap DB reachability check (SELECT 1). Returns True on success, never raises."""
         try:
@@ -1910,6 +1969,7 @@ class SqliteBackend:
         except Exception:  # noqa: BLE001
             return False
 
+    @_serialized
     def get_anomaly_high_staleness_useful_ids(
         self, min_staleness: float, min_usefulness: float, tenant_id: str | None = None
     ) -> list[str]:
@@ -1932,6 +1992,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [row["id"] for row in rows]
 
+    @_serialized
     def get_anomaly_never_accessed_ids(
         self, cutoff_iso: str, tenant_id: str | None = None
     ) -> list[str]:
@@ -1954,6 +2015,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [row["id"] for row in rows]
 
+    @_serialized
     def get_anomaly_flagged_ids(self, tenant_id: str | None = None) -> list[str]:
         """IDs of flagged_for_review memories (anomaly step 1c).
 
@@ -1969,6 +2031,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [row["id"] for row in rows]
 
+    @_serialized
     def list_active_memory_ids(
         self, *, ordered: bool = False, tenant_id: str | None = None
     ) -> list[str]:
@@ -1989,6 +2052,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [row["id"] for row in rows]
 
+    @_serialized
     def get_stale_archivable_ids(
         self, min_staleness: float, cutoff_iso: str, tenant_id: str | None = None
     ) -> list[str]:
@@ -2011,6 +2075,7 @@ class SqliteBackend:
         rows = conn.execute(sql, params).fetchall()
         return [row["id"] for row in rows]
 
+    @_serialized
     def get_rehabilitable_rows(
         self, cutoff_iso: str, tenant_id: str | None = None
     ) -> list[tuple[str, float]]:
@@ -2037,6 +2102,7 @@ class SqliteBackend:
     # Port — absorbed session.py raw-SQL sites (verbatim SQL, same boundaries)
     # ------------------------------------------------------------------
 
+    @_serialized
     def update_session_feedback(
         self,
         session_id: str,
@@ -2083,6 +2149,7 @@ class SqliteBackend:
                     ),
                 )
 
+    @_serialized
     def mark_session_concluded(self, session_id: str) -> None:
         """Mark a session concluded with no feedback (idempotent, no-feedback path).
 
@@ -2101,6 +2168,7 @@ class SqliteBackend:
     # Port — absorbed vision.py raw-SQL site (verbatim SQL relocation)
     # ------------------------------------------------------------------
 
+    @_serialized
     def list_image_file_records(self, tenant_id: str | None = None) -> list[MemoryRecord]:
         """Return all active, non-archived memories with 'ext' metadata but no 'kind' tag.
 
@@ -2126,6 +2194,7 @@ class SqliteBackend:
     # Port — absorbed cli/main.py ingest dedup (task 2.1a)
     # ------------------------------------------------------------------
 
+    @_serialized
     def memory_exists_with_content(self, content: str, tenant_id: str | None = None) -> bool:
         """Return True if any memory with the exact content already exists.
 
@@ -2141,6 +2210,7 @@ class SqliteBackend:
         sql += " LIMIT 1"
         return conn.execute(sql, params).fetchone() is not None
 
+    @_serialized
     def get_existing_relates_to_pairs(self, tenant_id: str | None = None) -> set[frozenset[str]]:
         """Return the set of existing RELATES_TO concept-link pairs (order-insensitive).
 
@@ -2274,6 +2344,7 @@ class SqliteBackend:
         finally:
             conn.execute("PRAGMA foreign_keys = ON")
 
+    @_serialized
     def create_tenant(self, tenant_id: str, name: str = "") -> Tenant:
         """Create a tenant idempotently; an existing id is returned unchanged."""
         validate_tenant_id(tenant_id)
@@ -2288,16 +2359,19 @@ class SqliteBackend:
         assert row is not None
         return self._row_to_tenant(row)
 
+    @_serialized
     def get_tenant(self, tenant_id: str) -> Tenant | None:
         """Return the tenant row, or None for an unknown/invalid id."""
         row = self.connect().execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
         return None if row is None else self._row_to_tenant(row)
 
+    @_serialized
     def list_tenants(self) -> list[Tenant]:
         """Every tenant (active and inactive), ordered by id ascending."""
         rows = self.connect().execute("SELECT * FROM tenants ORDER BY id").fetchall()
         return [self._row_to_tenant(row) for row in rows]
 
+    @_serialized
     def set_tenant_active(self, tenant_id: str, active: bool) -> Tenant:
         """Activate/deactivate a tenant; ``global`` cannot be deactivated."""
         existing = self.get_tenant(tenant_id)
@@ -2346,6 +2420,7 @@ class SqliteBackend:
         if not row["is_active"]:
             raise TenantInactiveError(tenant_id)
 
+    @_serialized
     def list_memories(
         self,
         filter: MemoryFilter | None = None,
